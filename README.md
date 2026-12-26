@@ -2,6 +2,7 @@
 > For Binance and OKX, follow the [four-strategy recording and replay guide](docs/four_strategy_paper.md). The separate research scripts use only public data.
 > [Phase 2 research](docs/phase2.md) compares fixed hedge ratios, weekly OLS and cointegration screening.
 > [Phase 2B screening results](docs/phase2b/README.md) cover 435 pairs, trading costs and next-period stability.
+> [Phase 2B adaptive validation](docs/adaptive/README.md) compares Kalman hedging, OU timing and regime filters on separate market histories.
 
 # Institutional Crypto Arbitrage Intelligence & Autonomous Trading System
 
