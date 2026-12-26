@@ -13,6 +13,11 @@ CANDIDATES = sorted(set(POOL) - {"BTC", "ETH", "SOL"})
 COUNT = 359 * 24
 
 
+def available(asset):
+    # Last contiguous TONUSDT bar observed on this market was June 30 at 02 UTC.
+    return 180 * 24 + 3 if asset == "TON" else COUNT
+
+
 def rank(asset):
     rows = bars(asset, START - pd.Timedelta(days=31), 31, 24 * HOUR)
     return asset, float(pd.Series([float(r[7]) for r in rows]).median())
@@ -24,7 +29,7 @@ def collect(folder):
     def fetch(asset):
         path = folder / (asset + ".csv.gz")
         if not path.exists():
-            data = [(r[0], r[1], r[4]) for r in bars(asset, START, COUNT, HOUR)]
+            data = [(r[0], r[1], r[4]) for r in bars(asset, START, available(asset), HOUR)]
             pd.DataFrame(data, columns=["ms", "open", "close"]).to_csv(path, index=False)
         print(asset, flush=True)
 

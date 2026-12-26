@@ -21,3 +21,5 @@ On the same selected pairs compare static OLS, adaptive Kalman, Kalman with Orns
 ## Availability amendment before scoring
 
 The first request for 360 days failed because 26 December 2026 UTC is incomplete. Use 359 full days through 25 December. Shorten only the last test block to 29 days and the final confirmation to 89 days. All fitting and decision rules remain unchanged.
+
+The Binance TONUSDT series ends at 02 UTC on 30 June. Keep it when all training prices exist. Omit it from later formation sets with missing training bars, leaving 29 assets. Use BY over available hypotheses per fold. Keep the all-looks Bonferroni denominator at 3,915. Do not replace TON, interpolate, or drop any selected trade after observing performance. Halt for exposure review if a selected pair has missing prices.
