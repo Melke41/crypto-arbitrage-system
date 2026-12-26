@@ -1,4 +1,6 @@
 > **Paper research build.** Start with [PAPER.md](PAPER.md). This CLI only supports public BTC/USDT data with simulated execution. Ignore legacy testnet, live and deployment instructions below.
+> For Binance and OKX, follow the [four-strategy recording and replay guide](docs/four_strategy_paper.md). The separate research scripts use only public data.
+> [Phase 2 research](docs/phase2.md) compares fixed hedge ratios, weekly OLS and cointegration screening.
 
 # Institutional Crypto Arbitrage Intelligence & Autonomous Trading System
 

@@ -30,6 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+research = ["statsmodels>=0.14.6,<0.15"]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
