@@ -3,6 +3,7 @@
 > [Phase 2 research](docs/phase2.md) compares fixed hedge ratios, weekly OLS and cointegration screening.
 > [Phase 2B screening results](docs/phase2b/README.md) cover 435 pairs, trading costs and next-period stability.
 > [Phase 2B adaptive validation](docs/adaptive/README.md) compares Kalman hedging, OU timing and regime filters on separate market histories.
+> [Phase 3 funding and basis](docs/carry/README.md) compares realized funding, basis, costs and collateral risk across Binance and Bybit.
 
 # Institutional Crypto Arbitrage Intelligence & Autonomous Trading System
 
