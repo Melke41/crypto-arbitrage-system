@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from decimal import Decimal
 from typing import Optional, Union
 
@@ -32,31 +31,34 @@ class HistoricalReplayBacktester:
 
     async def run(self, events: list[MarketEvent]) -> PerformanceReport:
         """Deterministically replay ordered market events through the autonomous orchestrator."""
-        await self.orchestrator.start()
+        engine = self.orchestrator
+        with engine.capture_replay() as history:
+            positions = engine.position_manager._positions
+            prior_funding = {key: pos.realized_funding_pnl_quote for key, pos in positions.items()}
+            try:
+                await engine.start()
+                for event in sorted(events, key=self._extract_timestamp):
+                    if isinstance(event, NormalizedOrderBook):
+                        await engine.handle_orderbook_update(event)
+                    elif isinstance(event, FundingRateSnapshot):
+                        await engine.handle_funding_update(event)
+            finally:
+                await engine.stop()
 
-        # Sort events chronologically by receipt timestamp
-        sorted_events = sorted(events, key=self._extract_timestamp)
-
-        for event in sorted_events:
-            if isinstance(event, NormalizedOrderBook):
-                await self.orchestrator.handle_orderbook_update(event)
-            elif isinstance(event, FundingRateSnapshot):
-                await self.orchestrator.handle_funding_update(event)
-
-        await self.orchestrator.stop()
-
-        # Extract generated artifacts from orchestrator
-        opportunities = list(self.orchestrator._recent_opportunities)
-        plans = list(self.orchestrator._recent_executions)
-        positions = list(self.orchestrator.position_manager._positions.values())
-
-        report = PerformanceAnalyzer.analyze(
-            opportunities=opportunities,
-            plans=plans,
-            hedged_positions=positions,
-            initial_capital_usdt=self.initial_capital_usdt,
-        )
-        return report
+            # Funding is cumulative on each position. Attribute only this run's change.
+            funding_changes = [
+                pos.model_copy(update={
+                    "realized_funding_pnl_quote": pos.realized_funding_pnl_quote
+                    - prior_funding.get(key, Decimal("0"))
+                })
+                for key, pos in positions.items()
+            ]
+            return PerformanceAnalyzer.analyze(
+                opportunities=history.opportunities,
+                plans=history.plans,
+                hedged_positions=funding_changes,
+                initial_capital_usdt=self.initial_capital_usdt,
+            )
 
     @staticmethod
     def _extract_timestamp(event: MarketEvent) -> int:

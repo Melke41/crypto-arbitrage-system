@@ -157,6 +157,18 @@ def main() -> None:
     with col_h4:
         st.metric("Daily Realized PnL", f"${portfolio_data.get('daily_realized_pnl_usdt', '0.00')} USDT")
 
+    if health_data.get("feeds"):
+        st.subheader("BTC/USDT public order books")
+        st.table(pd.DataFrame.from_dict(health_data["feeds"], orient="index"))
+        st.caption("Quote ages at last dashboard refresh. Check updates across refreshes.")
+        if not health_data.get("quotes_fresh"):
+            st.warning("Waiting for two fresh books.")
+
+    if health_data.get("cross_exchange"):
+        with st.expander("Cross-exchange checks since startup"):
+            st.caption("Each fresh pair of books produces two directional checks. Repeated quotes can count more than once.")
+            st.json(health_data["cross_exchange"])
+
     # Kill-Switch Trigger Button
     with st.expander("🛡️ Emergency Risk & Kill-Switch Controls"):
         col_btn1, col_btn2 = st.columns(2)

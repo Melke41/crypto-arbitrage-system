@@ -25,7 +25,7 @@ def format_kraken_crc_value(val: Decimal) -> str:
 
     Kraken v2 checksum specification: strip decimal points and leading zeros.
     """
-    s = str(val).replace(".", "").lstrip("0")
+    s = format(val, "f").replace(".", "").lstrip("0")
     return s if s else "0"
 
 

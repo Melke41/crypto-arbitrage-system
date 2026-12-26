@@ -1,0 +1,7 @@
+binance 615003 rows
+kraken 1624623 rows
+kraken fresh 471526 two-sided depth among fresh 0.9800329144098099 joint 434266 priceable 433124 max 13.074736842104695 counts over 0/5/10/20/50 bp [301312, 561, 3, 0, 0]
+okex 1568860 rows
+okex fresh 681114 two-sided depth among fresh 0.6617379763152718 joint 618988 priceable 580622 max 9.331207825773458 counts over 0/5/10/20/50 bp [461976, 13, 0, 0, 0]
+bybit-spot 1288535 rows
+bybit-spot fresh 717521 two-sided depth among fresh 0.5459240914203208 joint 651022 priceable 604027 max 7.296890955672541 counts over 0/5/10/20/50 bp [457047, 3, 0, 0, 0]

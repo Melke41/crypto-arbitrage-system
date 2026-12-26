@@ -40,6 +40,8 @@ def parse_health_metrics(health: dict[str, Any]) -> dict[str, Any]:
         "execution_mode": health.get("execution_mode", "UNKNOWN"),
         "kill_switch_active": bool(health.get("kill_switch_active", False)),
         "kill_switch_reason": health.get("kill_switch_reason"),
+        "cross_exchange": health.get("cross_exchange", {}),
+        "feeds": health.get("feeds", {}),
         "active_connections": int(health.get("active_connections", 0)),
         "critical_queue_depth": int(q_depth.get("critical_queue", 0)),
         "telemetry_queue_depth": int(q_depth.get("telemetry_queue", 0)),
@@ -160,7 +162,11 @@ def format_burn_in_report(
         "=" * 78,
         f"  Engine Status      : {status_str}",
         f"  Execution Mode     : {health['execution_mode']}",
-        f"  Active WS Streams  : {health['active_connections']} exchanges synchronized",
+        f"  Active WS Streams  : {health['active_connections']} streaming venues",
+        *(f"  {ex}  bid={f['bid'] if 'bid' in f else '-'} ask={f.get('ask', '-')} "
+          f"updates={f['updates']} age_ms={f['age_ms']} fresh={f['fresh']} errors={f['errors']}"
+          for ex, f in health.get("feeds", {}).items()),
+        *(f"  BTC/USDT {key:24} {value}" for key, value in health.get("cross_exchange", {}).items()),
         f"  Critical Queue     : {health['critical_queue_depth']} pending writes",
         f"  Telemetry Queue    : {health['telemetry_queue_depth']} pending writes",
         f"  Dropped Telemetry  : {health['dropped_telemetry_count']} (Target: 0)",

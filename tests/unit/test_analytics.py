@@ -199,3 +199,64 @@ def test_dashboard_helper_functions():
     df_exec = format_execution_log(execs)
     assert len(df_exec) == 1
     assert "realized_pnl" in df_exec.columns
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [499, 500, 501, 1000])
+async def test_full_replay_history(count, sample_opportunities, sample_plans):
+    """Drive both recording sites with deterministic strategy and execution outputs."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock, patch
+
+    from src.analytics.backtester import HistoricalReplayBacktester
+    from src.core.models import ExchangeId, NormalizedOrderBook
+
+    replay = HistoricalReplayBacktester()
+    engine = replay.orchestrator
+    engine.persistence_writer = AsyncMock()
+    book = NormalizedOrderBook(exchange=ExchangeId.KRAKEN, symbol="BTC/USDT")
+    opps = [sample_opportunities[0].model_copy(update={"id": str(i)}) for i in range(count)]
+    plans = [sample_plans[0].model_copy(update={
+        "opportunity_id": str(i), "plan_id": str(i),
+        "realized_pnl": Decimal(-100 if i == 0 else 1),
+    }) for i in range(count)]
+    engine.cross_exchange_strategy.process_orderbook_update = AsyncMock(return_value=opps)
+    engine.funding_basis_strategy.process_orderbook_update = AsyncMock(return_value=[])
+    engine.stat_arb_strategy.process_orderbook_update = AsyncMock(return_value=[])
+    engine.opportunity_evaluator.evaluate_and_emit = AsyncMock(side_effect=opps)
+    engine.risk_manager.evaluate_opportunity = AsyncMock(return_value=SimpleNamespace(is_approved=True))
+    engine._build_execution_plan = Mock(side_effect=plans)
+    engine.executor.execute_plan = AsyncMock(side_effect=plans)
+    with patch.object(PerformanceAnalyzer, "analyze", wraps=PerformanceAnalyzer.analyze) as analyze:
+        report = await replay.run([book])
+        inputs = analyze.call_args.kwargs
+    assert report.funnel.total_completed_plans == count
+    assert report.funnel.total_executable_detected == count
+    assert report.overall_pnl.net_realized_profit == count - 101
+    assert [p.plan_id for p in inputs["plans"]] == [str(i) for i in range(count)]
+    assert [o.id for o in inputs["opportunities"]] == [str(i) for i in range(count)]
+    assert len(engine._recent_executions) == len(engine._recent_opportunities) == min(count, 500)
+    empty = await replay.run([])
+    assert empty.funnel.total_completed_plans == empty.funnel.total_executable_detected == 0
+    assert empty.overall_pnl.net_realized_profit == 0
+
+
+@pytest.mark.asyncio
+async def test_replay_exception_releases_history_and_excludes_prior_funding():
+    from unittest.mock import AsyncMock
+
+    from src.analytics.backtester import HistoricalReplayBacktester
+    from src.core.models import ExchangeId, NormalizedOrderBook
+
+    replay = HistoricalReplayBacktester()
+    engine = replay.orchestrator
+    engine.persistence_writer = AsyncMock()
+    engine.position_manager._positions["old"] = HedgedPosition.model_construct(
+        realized_funding_pnl_quote=Decimal("12")
+    )
+    engine.handle_orderbook_update = AsyncMock(side_effect=ValueError("bad tick"))
+    with pytest.raises(ValueError, match="bad tick"):
+        await replay.run([NormalizedOrderBook(exchange=ExchangeId.KRAKEN, symbol="BTC/USDT")])
+    assert not engine._running
+    assert engine._replay_history is None
+    assert (await replay.run([])).overall_pnl.net_realized_profit == 0

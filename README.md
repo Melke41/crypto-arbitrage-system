@@ -1,3 +1,5 @@
+> **Paper research build.** Start with [PAPER.md](PAPER.md). This CLI only supports public BTC/USDT data with simulated execution. Ignore legacy testnet, live and deployment instructions below.
+
 # Institutional Crypto Arbitrage Intelligence & Autonomous Trading System
 
 An institutional-grade, event-driven, modular quantitative arbitrage research and execution engine in Python integrating **Binance Spot**, **Binance USDⓈ-M Perpetual Futures**, and **Kraken Spot**.

@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import signal
 import sys
 import time
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Optional
 
@@ -55,6 +57,12 @@ from src.strategies.stat_arb import StatArbStrategy
 from src.strategies.triangular import TriangularStrategy
 
 logger = logging.getLogger("orchestrator")
+
+
+@dataclass
+class ReplayHistory:
+    opportunities: list[ArbitrageOpportunity] = field(default_factory=list)
+    plans: list[ExecutionPlan] = field(default_factory=list)
 
 
 class ArbitrageSystemOrchestrator:
@@ -110,6 +118,7 @@ class ArbitrageSystemOrchestrator:
             min_net_edge_bps=self.settings.strategy_1.min_net_edge_bps,
             max_notional_per_trade=self.settings.strategy_1.max_notional_usdt,
         )
+        self.cross_exchange_strategy.freshness = self.opportunity_evaluator
         self.triangular_strategy = triangular_strategy or TriangularStrategy(
             exchange=ExchangeId.BINANCE,
             market_registry=self.market_registry,
@@ -165,7 +174,8 @@ class ArbitrageSystemOrchestrator:
         # Operational telemetry buffers
         self._recent_opportunities: deque[ArbitrageOpportunity] = deque(maxlen=500)
         self._recent_executions: deque[ExecutionPlan] = deque(maxlen=500)
-        self._active_connections: int = 0
+        self._replay_history: Optional[ReplayHistory] = None
+        self.public_feed = None
         self._running: bool = False
 
         # Register standard default instruments and seed initial balances
@@ -243,6 +253,18 @@ class ArbitrageSystemOrchestrator:
     # Tick-to-Trade Core Pipeline
     # --------------------------------------------------------------------------
 
+    @contextmanager
+    def capture_replay(self) -> Iterator[ReplayHistory]:
+        """Collect complete records only during an exclusive historical replay."""
+        if self._running or self._replay_history is not None:
+            raise RuntimeError("Replay requires an idle orchestrator")
+        history = ReplayHistory()
+        self._replay_history = history
+        try:
+            yield history
+        finally:
+            self._replay_history = None
+
     async def handle_orderbook_update(self, book: NormalizedOrderBook) -> list[ExecutionPlan]:
         """Core non-blocking tick-to-trade dispatch on L2 orderbook update."""
         # 1. Enqueue order book snapshot to telemetry queue
@@ -279,6 +301,8 @@ class ArbitrageSystemOrchestrator:
             if evaluated_opp is None:
                 continue
             self._recent_opportunities.append(evaluated_opp)
+            if self._replay_history is not None:
+                self._replay_history.opportunities.append(evaluated_opp)
             await self.persistence_writer.enqueue_opportunity(evaluated_opp)
 
             if evaluated_opp.lifecycle_state != OpportunityLifecycleState.EXECUTABLE_OPPORTUNITY:
@@ -287,6 +311,8 @@ class ArbitrageSystemOrchestrator:
             # Pre-trade Risk Gating
             decision = await self.risk_manager.evaluate_opportunity(evaluated_opp)
             if not decision.is_approved:
+                if evaluated_opp.strategy_type == StrategyType.CROSS_EXCHANGE:
+                    self.cross_exchange_strategy.metrics["risk_rejected"] += 1
                 logger.info(f"Opportunity {evaluated_opp.id} rejected by RiskManager: {decision.reason}")
                 continue
 
@@ -299,7 +325,11 @@ class ArbitrageSystemOrchestrator:
             finally:
                 await self.exposure_tracker.remove_open_plan(plan.plan_id)
 
+            if result_plan.strategy_type == StrategyType.CROSS_EXCHANGE:
+                self.cross_exchange_strategy.metrics["execution_" + result_plan.status.value] += 1
             self._recent_executions.append(result_plan)
+            if self._replay_history is not None:
+                self._replay_history.plans.append(result_plan)
             await self.persistence_writer.enqueue_execution_plan(result_plan)
 
             # Record realized PnL in exposure tracker
@@ -355,13 +385,17 @@ class ArbitrageSystemOrchestrator:
 
     def get_health_status(self) -> dict[str, Any]:
         """System health and operational metrics."""
+        feeds = self.public_feed.health() if self.public_feed else {}
         is_halted = self.risk_manager.is_kill_switch_active()
         return {
-            "status": "HALTED" if is_halted else "HEALTHY",
+            "status": "HALTED" if is_halted else ("DEGRADED" if any(not f["fresh"] for f in feeds.values()) else "HEALTHY"),
             "execution_mode": self.settings.execution_mode,
             "kill_switch_active": is_halted,
             "kill_switch_reason": self.risk_manager.kill_switch_reason,
-            "active_connections": self._active_connections,
+            "active_connections": sum(f["connected"] for f in feeds.values()),
+            "feeds": feeds,
+            "cross_exchange": dict(self.cross_exchange_strategy.metrics),
+            "quotes_fresh": bool(feeds) and all(f["fresh"] for f in feeds.values()),
             "persistence_queue_depth": {
                 "critical_queue": self.persistence_writer.critical_queue.qsize(),
                 "telemetry_queue": self.persistence_writer.telemetry_queue.qsize(),
@@ -417,7 +451,6 @@ class ArbitrageSystemOrchestrator:
             return
         self._running = True
         await self.persistence_writer.start()
-        self._active_connections = 2  # Binance and Kraken
         logger.info(f"ArbitrageSystemOrchestrator started in {self.settings.execution_mode} mode")
 
     async def stop(self) -> None:
@@ -426,7 +459,6 @@ class ArbitrageSystemOrchestrator:
             return
         self._running = False
         await self.persistence_writer.stop()
-        self._active_connections = 0
         logger.info("ArbitrageSystemOrchestrator stopped gracefully")
 
 
@@ -437,32 +469,22 @@ class ArbitrageSystemOrchestrator:
 async def main() -> None:
     """Launch orchestrator and FastAPI monitoring server."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
-    orchestrator = ArbitrageSystemOrchestrator()
-    await orchestrator.start()
-
+    from src.market_data.public_spot import PaperFeed
     from src.api.routes import create_app
     import uvicorn
 
-    app = create_app(orchestrator)
-    config = uvicorn.Config(app, host="0.0.0.0", port=8000, log_level="info")
-    server = uvicorn.Server(config)
-
-    loop = asyncio.get_running_loop()
-    stop_event = asyncio.Event()
-
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        try:
-            loop.add_signal_handler(sig, stop_event.set)
-        except NotImplementedError:
-            pass
-
-    server_task = asyncio.create_task(server.serve())
-
+    if default_settings.execution_mode != "PAPER":
+        raise RuntimeError("Public market CLI requires EXECUTION_MODE=PAPER")
+    orchestrator = ArbitrageSystemOrchestrator()
+    feed = PaperFeed(orchestrator)
+    orchestrator.public_feed = feed
+    await orchestrator.start()
     try:
-        await stop_event.wait()
+        feed.start()
+        server = uvicorn.Server(uvicorn.Config(create_app(orchestrator), host="127.0.0.1", port=8000))
+        await server.serve()
     finally:
-        server.should_exit = True
-        await server_task
+        await feed.stop()
         await orchestrator.stop()
 
 
