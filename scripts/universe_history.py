@@ -9,9 +9,55 @@ from urllib.request import Request, urlopen
 
 import pandas as pd
 
-POOL = """BTC ETH SOL XRP DOGE ADA BNB AVAX TRX LINK DOT LTC BCH UNI XLM NEAR ATOM FIL ETC AAVE
-SUI APT ARB OP INJ RENDER FET ICP HBAR ALGO VET EGLD SHIB PEPE WIF BONK FLOKI SEI TIA
-GRT LDO CRV RUNE STX JUP TON WLD""".split()
+POOL = [
+    "BTC",
+    "ETH",
+    "SOL",
+    "XRP",
+    "DOGE",
+    "ADA",
+    "BNB",
+    "AVAX",
+    "TRX",
+    "LINK",
+    "DOT",
+    "LTC",
+    "BCH",
+    "UNI",
+    "XLM",
+    "NEAR",
+    "ATOM",
+    "FIL",
+    "ETC",
+    "AAVE",
+    "SUI",
+    "APT",
+    "ARB",
+    "OP",
+    "INJ",
+    "RENDER",
+    "FET",
+    "ICP",
+    "HBAR",
+    "ALGO",
+    "VET",
+    "EGLD",
+    "SHIB",
+    "PEPE",
+    "WIF",
+    "BONK",
+    "FLOKI",
+    "SEI",
+    "TIA",
+    "GRT",
+    "LDO",
+    "CRV",
+    "RUNE",
+    "STX",
+    "JUP",
+    "TON",
+    "WLD",
+]
 START = pd.Timestamp("2025-01-01", tz="UTC")
 HOUR = 3600000
 
