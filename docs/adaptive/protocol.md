@@ -17,3 +17,7 @@ On the same selected pairs compare static OLS, adaptive Kalman, Kalman with Orns
 * Regime veto at entry if trailing 24-hour volatility of the current hedge's log returns exceeds twice trailing 30-day volatility, or trailing 72-hour leg return correlation is below 0.30. Use closes through decision time only.
 * Require positive slope and a fresh absolute Z crossing from below 2.2 into [2.2,4). Freeze hedge, center and scale at signal for position sizing and exits. No continuous rebalancing. Exit at signed Z ≤0.4, adverse Z ≥4, 168 hours or final block open. Require a reset inside ±0.4 after exit. Execute next open. 1,000 USDT gross per pair divided in ratio 1 to beta, 5,000 starting capital. Charge both legs on entry and exit at 10 bp each, also 1 and 12 bp sensitivities. No leverage increase or compounding.
 * Keep prior targets of positive stressed net, daily annualized Sharpe above 1.5, profit factor above 1.3, drawdown below 15%, 200 completed trades and positive final validation. A failed gate means no deployment. Estimates exclude borrowing, queue effects, latency, slippage beyond the stress assumption and actual short availability.
+
+## Availability amendment before scoring
+
+The first request for 360 days failed because 26 December 2026 UTC is incomplete. Use 359 full days through 25 December. Shorten only the last test block to 29 days and the final confirmation to 89 days. All fitting and decision rules remain unchanged.

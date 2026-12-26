@@ -10,7 +10,7 @@ from scripts.universe_history import HOUR, POOL, bars
 
 START = pd.Timestamp("2026-01-01", tz="UTC")
 CANDIDATES = sorted(set(POOL) - {"BTC", "ETH", "SOL"})
-COUNT = 360 * 24
+COUNT = 359 * 24
 
 
 def rank(asset):
