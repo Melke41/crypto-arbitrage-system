@@ -54,6 +54,14 @@ class SymbolNormalizer:
                 return f"{base}/{quote}"
             return clean
 
+        if exchange == ExchangeId.OKX:
+            parts = clean.split("-")
+            if len(parts) == 2:
+                return "/".join(parts)
+            if len(parts) == 3 and parts[2] == "SWAP" and parts[1] == "USDT":
+                return f"{parts[0]}/USDT:USDT"
+            return clean
+
         if exchange == ExchangeId.BINANCE:
             # Handles pairs like BTCUSDT, ETHBTC, SOLUSDT
             quotes = ["USDT", "FDUSD", "TUSD", "BUSD", "USDC", "BTC", "ETH", "BNB", "EUR"]
@@ -90,6 +98,10 @@ class SymbolNormalizer:
 
         if exchange == ExchangeId.BINANCE:
             return f"{base}{quote}"
+        elif exchange == ExchangeId.OKX:
+            if quote == "USDT:USDT":
+                return f"{base}-USDT-SWAP"
+            return f"{base}-{quote}"
         elif exchange == ExchangeId.KRAKEN:
             # Kraken WebSocket v2 uses 'BTC/USDT' or 'BTC/USD'
             return f"{base}/{quote}"

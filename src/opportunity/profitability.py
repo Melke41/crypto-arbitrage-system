@@ -172,8 +172,20 @@ class ProfitabilityCalculator:
             if not book.best_ask:
                 return False, Decimal("0"), Decimal("0"), Decimal("0"), side, "No asks available"
 
-            approx_qty = input_amount / book.best_ask.price
-            exec_qty = meta.truncate_amount(approx_qty)
+            # A buy spanning several asks must still fit the preceding hop's budget.
+            remaining = input_amount
+            affordable = Decimal("0")
+            for level in book.asks:
+                cost = level.price * level.quantity
+                if cost >= remaining:
+                    affordable += remaining / level.price
+                    remaining = Decimal("0")
+                    break
+                affordable += level.quantity
+                remaining -= cost
+            if remaining > 0:
+                return False, Decimal("0"), Decimal("0"), Decimal("0"), side, "Insufficient ask depth"
+            exec_qty = meta.truncate_amount(affordable)
             if exec_qty < meta.min_qty:
                 return False, Decimal("0"), Decimal("0"), Decimal("0"), side, f"Qty {exec_qty} < min_qty {meta.min_qty}"
 
@@ -350,6 +362,7 @@ class ProfitabilityCalculator:
         meta_a: SymbolMetadata,
         meta_b: SymbolMetadata,
         notional_per_leg: Decimal = Decimal("500.0"),
+        exit_z: Decimal = Decimal("0.4"),
     ) -> Optional[ArbitrageOpportunity]:
         """Convert StatArbSignal into two-leg execution ArbitrageOpportunity."""
         if signal.action not in (StatArbAction.ENTER_LONG_SPREAD, StatArbAction.ENTER_SHORT_SPREAD):
@@ -391,9 +404,19 @@ class ProfitabilityCalculator:
         fee_a = notional_a * meta_a.taker_fee_rate
         fee_b = notional_b * meta_b.taker_fee_rate
 
-        # Estimated mean-reversion edge: |Z - Z_exit| * sigma_spread in bps
-        spread_reversion_pct = abs(float(signal.z_score) - 0.4) * float(signal.spread_std) * 100.0
-        est_edge_bps = Decimal(str(round(spread_reversion_pct * 100, 2)))
+        # First-order log spread P&L scales with A, since B is already beta-sized.
+        # Estimate exit friction from the opposite side of the current books.
+        exit_a, depth_a = book_a.vwap_bid(qty_a) if side_a == OrderSide.BUY else book_a.vwap_ask(qty_a)
+        exit_b, depth_b = book_b.vwap_bid(qty_b) if side_b == OrderSide.BUY else book_b.vwap_ask(qty_b)
+        if depth_a < qty_a or depth_b < qty_b:
+            return None
+        if not meta_a.validate_order(vwap_a, qty_a)[0] or not meta_b.validate_order(vwap_b, qty_b)[0]:
+            return None
+        gross = max(Decimal("0"), abs(signal.z_score) - exit_z) * signal.spread_std * notional_a
+        exit_fees = exit_a * qty_a * meta_a.taker_fee_rate + exit_b * qty_b * meta_b.taker_fee_rate
+        friction = abs(exit_a - vwap_a) * qty_a + abs(exit_b - vwap_b) * qty_b
+        net = gross - fee_a - fee_b - exit_fees - friction
+        scale = Decimal("10000") / (notional_a + notional_b)
 
         leg_a = ArbitrageLeg(
             leg_index=0,
@@ -419,13 +442,14 @@ class ProfitabilityCalculator:
         return ArbitrageOpportunity(
             id=f"opp-statarb-{uuid.uuid4().hex[:12]}",
             strategy_type=StrategyType.STAT_ARB,
-            lifecycle_state=OpportunityLifecycleState.EXECUTABLE_OPPORTUNITY,
+            lifecycle_state=(OpportunityLifecycleState.EXECUTABLE_OPPORTUNITY if net > 0
+                             else OpportunityLifecycleState.THEORETICAL_OPPORTUNITY),
             symbol_legs=[meta_a.symbol, meta_b.symbol],
             legs=[leg_a, leg_b],
-            gross_edge_bps=est_edge_bps,
-            net_edge_bps=est_edge_bps - (meta_a.taker_fee_rate + meta_b.taker_fee_rate) * Decimal("10000"),
+            gross_edge_bps=gross * scale,
+            net_edge_bps=net * scale,
             target_notional=notional_a + notional_b,
-            expected_net_profit=(est_edge_bps / Decimal("10000")) * (notional_a + notional_b),
+            expected_net_profit=net,
             profit_asset="USDT",
             metadata={
                 "pair_id": signal.pair_id,

@@ -24,6 +24,7 @@ class ExchangeId(str, enum.Enum):
 
     BINANCE = "BINANCE"
     KRAKEN = "KRAKEN"
+    OKX = "OKX"
 
 
 class OrderSide(str, enum.Enum):
@@ -534,7 +535,7 @@ class FundingRateSnapshot(BaseModel):
     exchange: ExchangeId
     symbol: str = Field(..., description="Perpetual symbol, e.g. BTC/USDT:USDT")
     mark_price: Decimal
-    index_price: Decimal
+    index_price: Optional[Decimal] = None
     spot_mid_price: Optional[Decimal] = None
     current_funding_rate: Decimal = Field(..., description="8h or 4h funding rate fraction, e.g. 0.0001 = 1 bp")
     predicted_funding_rate: Optional[Decimal] = None

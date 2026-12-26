@@ -35,6 +35,7 @@ class CrossExchangeStrategy(BaseStrategy):
         evaluator: Optional[OpportunityEvaluator] = None,
         max_notional_per_trade: Decimal = Decimal("1000.0"),
         min_net_edge_bps: Decimal = Decimal("15.0"),
+        peer: ExchangeId = ExchangeId.KRAKEN,
     ) -> None:
         super().__init__(
             strategy_type=StrategyType.CROSS_EXCHANGE,
@@ -42,6 +43,9 @@ class CrossExchangeStrategy(BaseStrategy):
             market_registry=market_registry,
             evaluator=evaluator,
         )
+        if peer == ExchangeId.BINANCE:
+            raise ValueError("Peer must differ from Binance")
+        self.peer = peer
         self.metrics: Counter[str] = Counter()
         self.max_notional = max_notional_per_trade
         self.min_net_edge_bps = min_net_edge_bps
@@ -55,9 +59,11 @@ class CrossExchangeStrategy(BaseStrategy):
         self._books[(book.exchange, book.symbol)] = book
 
     async def process_orderbook_update(
-        self, book: NormalizedOrderBook
+        self, book: NormalizedOrderBook, *, now_ms: Optional[int] = None
     ) -> list[ArbitrageOpportunity]:
         """Evaluate cross-exchange arbitrage upon order book update."""
+        if book.exchange not in (ExchangeId.BINANCE, self.peer):
+            return []
         self.metrics["updates"] += 1
         self.update_book(book)
         detected: list[ArbitrageOpportunity] = []
@@ -65,7 +71,7 @@ class CrossExchangeStrategy(BaseStrategy):
         symbol = book.symbol
         current_exchange = book.exchange
         counter_exchange = (
-            ExchangeId.KRAKEN if current_exchange == ExchangeId.BINANCE else ExchangeId.BINANCE
+            self.peer if current_exchange == ExchangeId.BINANCE else ExchangeId.BINANCE
         )
 
         counter_book = self._books.get((counter_exchange, symbol))
@@ -74,7 +80,7 @@ class CrossExchangeStrategy(BaseStrategy):
             return detected
 
         if self.freshness:
-            now = int(time.time() * 1000)
+            now = int(time.time() * 1000) if now_ms is None else now_ms
             if any(
                 not self.freshness.validate_book_freshness(b, now)[0] for b in (book, counter_book)
             ):

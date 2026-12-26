@@ -114,7 +114,11 @@ class RollingTimeSeriesBuffer:
             if theta >= 0:
                 # Process is not mean-reverting (explosive or random walk)
                 return None
-            half_life = -math.log(2.0) / theta
+            # Regression estimates decay per observation. Convert to elapsed seconds.
+            elapsed = self.timestamps[-1] - self.timestamps[-n]
+            if elapsed <= 0:
+                return None
+            half_life = -math.log(2.0) / theta * elapsed / (1000 * (n - 1))
             return Decimal(str(round(half_life, 2)))
         except (np.linalg.LinAlgError, ValueError):
             return None

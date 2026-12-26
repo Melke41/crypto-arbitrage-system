@@ -51,6 +51,8 @@ class StatArbPairConfig:
         self.min_half_life = min_half_life_sec
         self.max_half_life = max_half_life_sec
         self.buffer = RollingTimeSeriesBuffer(maxlen=600)
+        self.last_z: Optional[Decimal] = None
+        self.last_half_life: Optional[Decimal] = None
 
 
 class StatArbStrategy(BaseStrategy):
@@ -94,14 +96,15 @@ class StatArbStrategy(BaseStrategy):
         self._books[book.symbol] = book
 
     async def process_orderbook_update(
-        self, book: NormalizedOrderBook
+        self, book: NormalizedOrderBook, *, now_ms: Optional[int] = None
     ) -> list[ArbitrageOpportunity]:
         """Process price update and evaluate spread for impacted pairs."""
         self.update_book(book)
         impacted_pairs = self._symbol_to_pairs.get(book.symbol, [])
         detected: list[ArbitrageOpportunity] = []
 
-        now_ms = int(time.time() * 1000)
+        if now_ms is None:
+            now_ms = int(time.time() * 1000)
 
         for pair_cfg in impacted_pairs:
             book_a = self._books.get(pair_cfg.symbol_a)
@@ -129,6 +132,8 @@ class StatArbStrategy(BaseStrategy):
 
             # Check half-life mean-reversion filter
             half_life = pair_cfg.buffer.estimate_half_life(pair_cfg.beta)
+            pair_cfg.last_z = z_score
+            pair_cfg.last_half_life = half_life
             if half_life is not None:
                 if half_life < pair_cfg.min_half_life or half_life > pair_cfg.max_half_life:
                     # Outside mean-reversion speed window (likely structural break or noise)
@@ -171,6 +176,7 @@ class StatArbStrategy(BaseStrategy):
                         meta_a=meta_a,
                         meta_b=meta_b,
                         notional_per_leg=self.notional_per_leg,
+                        exit_z=pair_cfg.z_exit,
                     )
                     if opp:
                         if self.evaluator:
