@@ -10,7 +10,7 @@ EXECUTION_MODE=PAPER .venv/bin/python -m src.main
 
 In a second terminal in this folder run `.venv/bin/python scripts/burn_in_monitor.py --watch --interval 3`. Optional third terminal for `.venv/bin/streamlit run dashboard/app.py`. Open http://127.0.0.1:8000/health for the underlying values. Stop with Ctrl+C.
 
-1. Confirm PAPER. The CLI only runs paper execution and binds to loopback. The public feeds use production market data regardless of testnet settings. Legacy README deployment and live instructions do not apply.
+1. Confirm PAPER. The CLI only runs paper execution and binds to loopback. The public feeds use production market data regardless of testnet settings. Earlier deployment and live trading instructions do not apply.
 2. Watch updates increase on both venues over successive polls. Inspect bid, ask, age_ms, fresh and errors. Freshness is measured since local receipt. A quiet book can exceed 250 ms without disconnecting. DEGRADED indicates one or more feeds lack a fresh book.
 3. Binance sends ten-level snapshots. Kraken v2 sends a snapshot then incremental changes verified by CRC32. A disconnect or bad checksum clears the cached cross-exchange quote and triggers a retry. The feed covers one spot pair only. No funding, triangle or pairs data is supplied.
 4. Check tests with `.venv/bin/python -m pytest tests/unit tests/simulation -q`. Historical replay still uses wall time for freshness. Do not use this version to infer historical P&L. Previous 500-record fix included.

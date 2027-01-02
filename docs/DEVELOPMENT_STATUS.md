@@ -1,5 +1,7 @@
 # Development Status & Multi-Agent Task Tracker
 
+> Historical engineering milestones. For the supported paper workflow and current research findings, see the [project overview](../README.md).
+
 ## 1. Project Phase Matrix
 
 | Phase | Milestone | Assigned Agent | Branch | Status | Acceptance Gate |
